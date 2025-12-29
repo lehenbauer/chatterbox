@@ -150,15 +150,17 @@ class S3Tokenizer(S3TokenizerV2):
         if not torch.is_tensor(audio):
             audio = torch.from_numpy(audio)
 
-        audio = audio.to(self.device)
+        # Run STFT on CPU to avoid CUDA JIT compilation issues on newer GPUs (e.g. GB10)
+        audio_cpu = audio.cpu()
         if padding > 0:
-            audio = F.pad(audio, (0, padding))
+            audio_cpu = F.pad(audio_cpu, (0, padding))
         stft = torch.stft(
-            audio, self.n_fft, S3_HOP,
-            window=self.window.to(self.device),
+            audio_cpu, self.n_fft, S3_HOP,
+            window=self.window.cpu(),
             return_complex=True
         )
         magnitudes = stft[..., :-1].abs()**2
+        magnitudes = magnitudes.to(device=self.device, dtype=torch.float32)
 
         mel_spec = self._mel_filters.to(self.device) @ magnitudes
 
